@@ -3,29 +3,38 @@
 #include "index.h"
 
 char *duplicate_string(const char *s) {
-    size_t n = strlen(s) + 1;
-    char *p = (char *)malloc(n);
-    if (p) memcpy(p, s, n);
+    int n = (int)strlen(s);
+    char *p = malloc((size_t)n + 1);
+    if (p == NULL) return NULL;
+    for (int i = 0; i <= n; i++) {
+        p[i] = s[i];
+    }
     return p;
 }
 
 void init_engine(SearchEngine *e) {
-    memset(e, 0, sizeof(*e));
+    e->documents = NULL;
+    e->index = NULL;
+    e->document_count = 0;
+    e->total_terms = 0;
+    e->posting_count = 0;
+    e->unique_terms = 0;
 }
 
 void free_engine(SearchEngine *e) {
     Document *d = e->documents;
-    while (d) {
+    while (d != NULL) {
         Document *next = d->next;
         free(d->path);
         free(d);
         d = next;
     }
+
     TermNode *t = e->index;
-    while (t) {
+    while (t != NULL) {
         TermNode *tn = t->next;
         Posting *p = t->postings;
-        while (p) {
+        while (p != NULL) {
             Posting *pn = p->next;
             free(p);
             p = pn;
@@ -34,29 +43,31 @@ void free_engine(SearchEngine *e) {
         free(t);
         t = tn;
     }
+
     init_engine(e);
 }
 
 TermNode *find_term(SearchEngine *e, const char *word) {
-    TermNode *t;
-    for (t = e->index; t; t = t->next) {
+    TermNode *t = e->index;
+    while (t != NULL) {
         if (strcmp(t->term, word) == 0) return t;
+        t = t->next;
     }
     return NULL;
 }
 
 TermNode *get_or_create_term(SearchEngine *e, const char *word) {
     TermNode *t = find_term(e, word);
-    if (t) return t;
+    if (t != NULL) return t;
 
-    t = (TermNode *)malloc(sizeof(*t));
-    if (!t) return NULL;
-    memset(t, 0, sizeof(*t));
+    t = malloc(sizeof(TermNode));
+    if (t == NULL) return NULL;
     t->term = duplicate_string(word);
-    if (!t->term) {
+    if (t->term == NULL) {
         free(t);
         return NULL;
     }
+    t->postings = NULL;
     t->next = e->index;
     e->index = t;
     e->unique_terms++;
@@ -65,29 +76,32 @@ TermNode *get_or_create_term(SearchEngine *e, const char *word) {
 
 int add_occurrence(SearchEngine *e, int doc_id, const char *word) {
     TermNode *t = get_or_create_term(e, word);
-    Posting *p;
-    if (!t) return 0;
+    if (t == NULL) return 0;
 
-    for (p = t->postings; p; p = p->next) {
+    Posting *p = t->postings;
+    while (p != NULL) {
         if (p->doc_id == doc_id) {
             p->frequency++;
             return 1;
         }
+        p = p->next;
     }
-    p = (Posting *)malloc(sizeof(*p));
-    if (!p) return 0;
-    memset(p, 0, sizeof(*p));
+
+    p = malloc(sizeof(Posting));
+    if (p == NULL) return 0;
     p->doc_id = doc_id;
     p->frequency = 1;
     p->next = t->postings;
     t->postings = p;
     e->posting_count++;
 
-    for (Document *d = e->documents; d; d = d->next) {
+    Document *d = e->documents;
+    while (d != NULL) {
         if (d->id == doc_id) {
             d->unique_terms++;
             break;
         }
+        d = d->next;
     }
     return 1;
 }
